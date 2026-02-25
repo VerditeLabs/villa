@@ -3,8 +3,7 @@
 #include <xtensor/containers/xarray.hpp>
 #include <xtensor/generators/xbuilder.hpp>
 
-#include "z5/dataset.hxx"
-#include "z5/types/types.hxx"
+#include "vc/core/util/zarr.hpp"
 
 #include <algorithm>
 #include <fcntl.h>
@@ -41,34 +40,16 @@ static bool readChunkFileRaw(const char* path, std::vector<char>& buffer)
 }
 
 // Chunk path helper — caches the base path string and delimiter to avoid
-// repeated z5::Dataset virtual calls and fs::path construction.
+// repeated zarr::Dataset calls and fs::path construction.
 struct ChunkPathBuilder {
     std::string basePath;
-    std::string delimiter;
-    bool isZarr;
+    char delimiter;
     // Reusable string buffer for path construction
     std::string pathBuf;
 
-    explicit ChunkPathBuilder(z5::Dataset& ds) {
+    explicit ChunkPathBuilder(zarr::Dataset& ds) {
         basePath = ds.path().string();
-        isZarr = ds.isZarr();
-        // Extract delimiter by probing a known chunk path
-        if (isZarr) {
-            z5::types::ShapeType probe = {0, 0, 1};
-            std::filesystem::path p;
-            ds.chunkPath(probe, p);
-            // Path is basePath + "/" + "0" + delim + "0" + delim + "1"
-            // Extract delimiter from the suffix
-            std::string suffix = p.string().substr(basePath.size() + 1);
-            // suffix is "0<delim>0<delim>1"
-            size_t pos = suffix.find_first_not_of("0123456789");
-            if (pos != std::string::npos) {
-                size_t end = suffix.find_first_of("0123456789", pos);
-                delimiter = suffix.substr(pos, end - pos);
-            } else {
-                delimiter = ".";
-            }
-        }
+        delimiter = ds.dimension_separator();
     }
 
     const char* build(size_t iz, size_t iy, size_t ix) {
@@ -76,26 +57,16 @@ struct ChunkPathBuilder {
         pathBuf.reserve(basePath.size() + 20);
         pathBuf.append(basePath);
         pathBuf.push_back('/');
-        if (isZarr) {
-            appendUint(iz);
-            pathBuf.append(delimiter);
-            appendUint(iy);
-            pathBuf.append(delimiter);
-            appendUint(ix);
-        } else {
-            // N5: reversed axis order
-            appendUint(ix);
-            pathBuf.push_back('/');
-            appendUint(iy);
-            pathBuf.push_back('/');
-            appendUint(iz);
-        }
+        appendUint(iz);
+        pathBuf.push_back(delimiter);
+        appendUint(iy);
+        pathBuf.push_back(delimiter);
+        appendUint(ix);
         return pathBuf.c_str();
     }
 
 private:
     void appendUint(size_t v) {
-        // Fast uint-to-string without allocation
         char tmp[20];
         int len = 0;
         if (v == 0) { pathBuf.push_back('0'); return; }
@@ -104,12 +75,12 @@ private:
     }
 };
 
-// Helper to read a chunk from disk via z5::Dataset.
-// Uses direct POSIX I/O to bypass z5's redundant filesystem checks,
-// with thread-local buffer reuse and kernel readahead hints.
+// Helper to read a chunk from disk via zarr::Dataset.
+// Uses direct POSIX I/O to bypass redundant filesystem checks,
+// with thread-local buffer reuse.
 template<typename T>
 static std::shared_ptr<xt::xarray<T>> readChunkFromSource(
-    z5::Dataset& ds, size_t iz, size_t iy, size_t ix,
+    zarr::Dataset& ds, size_t iz, size_t iy, size_t ix,
     ChunkPathBuilder& pathBuilder, std::vector<char>& compressedBuf)
 {
     const char* path = pathBuilder.build(iz, iy, ix);
@@ -122,19 +93,19 @@ static std::shared_ptr<xt::xarray<T>> readChunkFromSource(
 
     auto out = std::make_shared<xt::xarray<T>>(xt::empty<T>(maxChunkShape));
 
-    if (ds.getDtype() == z5::types::Datatype::uint8) {
+    if (ds.dtype() == zarr::Dtype::uint8) {
         if constexpr (std::is_same_v<T, uint8_t>) {
-            ds.decompress(compressedBuf, out->data(), maxChunkSize);
+            ds.decompress(compressedBuf, out->data(), maxChunkSize * sizeof(T));
         } else {
             throw std::runtime_error("Cannot read uint8 dataset into uint16 array");
         }
     }
-    else if (ds.getDtype() == z5::types::Datatype::uint16) {
+    else if (ds.dtype() == zarr::Dtype::uint16) {
         if constexpr (std::is_same_v<T, uint16_t>) {
-            ds.decompress(compressedBuf, out->data(), maxChunkSize);
+            ds.decompress(compressedBuf, out->data(), maxChunkSize * sizeof(T));
         } else if constexpr (std::is_same_v<T, uint8_t>) {
             xt::xarray<uint16_t> tmp = xt::empty<uint16_t>(maxChunkShape);
-            ds.decompress(compressedBuf, tmp.data(), maxChunkSize);
+            ds.decompress(compressedBuf, tmp.data(), maxChunkSize * sizeof(uint16_t));
 
             uint8_t* p8 = out->data();
             uint16_t* p16 = tmp.data();
@@ -146,15 +117,13 @@ static std::shared_ptr<xt::xarray<T>> readChunkFromSource(
     return out;
 }
 
-// Backward-compatible overload (allocates fresh buffer each call)
 template<typename T>
-static std::shared_ptr<xt::xarray<T>> readChunkFromSource(z5::Dataset& ds, size_t iz, size_t iy, size_t ix)
+static std::shared_ptr<xt::xarray<T>> readChunkFromSource(zarr::Dataset& ds, size_t iz, size_t iy, size_t ix)
 {
     thread_local ChunkPathBuilder* tlPathBuilder = nullptr;
-    thread_local z5::Dataset* tlDs = nullptr;
+    thread_local zarr::Dataset* tlDs = nullptr;
     thread_local std::vector<char> tlBuffer;
 
-    // Lazily create/update thread-local path builder
     if (tlDs != &ds) {
         delete tlPathBuilder;
         tlPathBuilder = new ChunkPathBuilder(ds);
@@ -182,7 +151,7 @@ void ChunkCache<T>::setMaxBytes(size_t maxBytes)
 }
 
 template<typename T>
-auto ChunkCache<T>::get(z5::Dataset* ds, int iz, int iy, int ix) -> ChunkPtr
+auto ChunkCache<T>::get(zarr::Dataset* ds, int iz, int iy, int ix) -> ChunkPtr
 {
     ChunkKey key{ds, iz, iy, ix};
 
@@ -221,8 +190,6 @@ auto ChunkCache<T>::get(z5::Dataset* ds, int iz, int iy, int ix) -> ChunkPtr
     {
         std::lock_guard<std::mutex> evictLock(_evictionMutex);
 
-        // Track re-reads: if we've loaded this chunk before, it was evicted
-        // and is now being re-read — wasted I/O
         auto [it, firstTime] = _everLoaded.insert(key);
         if (!firstTime) {
             _reReads.fetch_add(1, std::memory_order_relaxed);
@@ -241,7 +208,6 @@ auto ChunkCache<T>::get(z5::Dataset* ds, int iz, int iy, int ix) -> ChunkPtr
             _storedBytes.fetch_add(chunkBytes, std::memory_order_relaxed);
             _cachedCount.fetch_add(1, std::memory_order_relaxed);
         } else {
-            // Another thread inserted while we were loading — use theirs
             return it->second.chunk;
         }
     }
@@ -250,7 +216,7 @@ auto ChunkCache<T>::get(z5::Dataset* ds, int iz, int iy, int ix) -> ChunkPtr
 }
 
 template<typename T>
-auto ChunkCache<T>::getIfCached(z5::Dataset* ds, int iz, int iy, int ix) const -> ChunkPtr
+auto ChunkCache<T>::getIfCached(zarr::Dataset* ds, int iz, int iy, int ix) const -> ChunkPtr
 {
     ChunkKey key{ds, iz, iy, ix};
     std::shared_lock<std::shared_mutex> rlock(_mapMutex);
@@ -263,7 +229,7 @@ auto ChunkCache<T>::getIfCached(z5::Dataset* ds, int iz, int iy, int ix) const -
 }
 
 template<typename T>
-void ChunkCache<T>::prefetch(z5::Dataset* ds, int minIz, int minIy, int minIx, int maxIz, int maxIy, int maxIx)
+void ChunkCache<T>::prefetch(zarr::Dataset* ds, int minIz, int minIy, int minIx, int maxIz, int maxIy, int maxIx)
 {
     #pragma omp parallel for collapse(3) schedule(dynamic, 1)
     for (int ix = minIx; ix <= maxIx; ix++) {
@@ -294,7 +260,6 @@ void ChunkCache<T>::flush()
 template<typename T>
 void ChunkCache<T>::evictIfNeeded()
 {
-    // Called with _evictionMutex held
     if (_maxBytes == 0) return;
 
     size_t currentBytes = _storedBytes.load(std::memory_order_relaxed);
@@ -375,7 +340,7 @@ void ChunkCache<T>::resetStats()
 }
 
 template<typename T>
-auto ChunkCache<T>::loadChunk(z5::Dataset* ds, int iz, int iy, int ix) -> ChunkPtr
+auto ChunkCache<T>::loadChunk(zarr::Dataset* ds, int iz, int iy, int ix) -> ChunkPtr
 {
     if (!ds) return nullptr;
     try {

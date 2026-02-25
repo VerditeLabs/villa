@@ -80,31 +80,6 @@ rm -rf "$BUILD_DIR" "$INSTALL_PREFIX"
 mkdir -p "$BUILD_DIR" "$INSTALL_PREFIX"
 
 # ---------------------------------------------------------------------------
-# z5 (pinned) → $INSTALL_PREFIX
-# ---------------------------------------------------------------------------
-log "Building z5 (pinned) into $INSTALL_PREFIX"
-pushd "$BUILD_DIR" >/dev/null
-rm -rf z5
-git clone https://github.com/constantinpape/z5.git z5
-pushd z5 >/dev/null
-Z5_COMMIT=ee2081bb974fe0d0d702538400c31c38b09f1629
-git fetch origin "$Z5_COMMIT" --depth 1
-git checkout --detach "$Z5_COMMIT"
-# Align z5 with xtensor 0.25’s header layout
-sed -i 's|xtensor/containers/xadapt.hpp|xtensor/xadapt.hpp|' \
-  include/z5/multiarray/xtensor_util.hxx || true
-popd >/dev/null
-
-cmake -S z5 -B z5/build -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX" \
-  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-  -DWITH_BLOSC=ON -DWITH_ZLIB=ON -DBUILD_Z5PY=OFF -DBUILD_TESTS=OFF
-cmake --build z5/build -j"$JOBS"
-cmake --install z5/build
-popd >/dev/null
-
-# ---------------------------------------------------------------------------
 # Build Scotch + PaStiX ONLY for Flatboi (like Dockerfile)
 # Scotch -> /usr/local/scotch, PaStiX -> /usr/local/pastix
 # ---------------------------------------------------------------------------

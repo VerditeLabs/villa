@@ -66,7 +66,7 @@ static std::shared_ptr<Volume> Volume::New(
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `zarrDataset(int level = 0)` | `z5::Dataset*` | Dataset at scale level (0 = full res) |
+| `zarrDataset(int level = 0)` | `zarr::Dataset*` | Dataset at scale level (0 = full res) |
 | `numScales()` | `size_t` | Number of pyramid levels |
 
 ### Utilities
@@ -115,7 +115,7 @@ Use `ChunkCache` for reading voxel data. It provides thread-safe LRU caching whi
 #include "vc/core/util/Slicing.hpp"
 
 ChunkCache<uint8_t> cache(1ULL * 1024 * 1024 * 1024);  // 1GB cache
-z5::Dataset* ds = volume->zarrDataset(0);
+zarr::Dataset* ds = volume->zarrDataset(0);
 
 // Read interpolated 3D data at arbitrary points
 readInterpolated3D(outputMat, ds, points3d, &cache);
@@ -124,17 +124,17 @@ readInterpolated3D(outputMat, ds, points3d, &cache);
 readInterpolatedSlice(outputMat, ds, origin, basis_u, basis_v, &cache);
 ```
 
-> **Note:** Direct z5 reads (`z5::multiarray::readSubarray`) should only be used in batch processing tools that read slices sequentially without re-reads. For all other cases, use ChunkCache.
+> **Note:** Direct zarr reads (`ds->readSubarray()`) should only be used in batch processing tools that read slices sequentially without re-reads. For all other cases, use ChunkCache.
 
 ### Accessing Dataset Metadata
 
 ```cpp
 // Full resolution
-z5::Dataset* ds = volume->zarrDataset(0);
+zarr::Dataset* ds = volume->zarrDataset(0);
 
 // Downsampled levels (2x, 4x, 8x, ...)
-z5::Dataset* ds_2x = volume->zarrDataset(1);
-z5::Dataset* ds_4x = volume->zarrDataset(2);
+zarr::Dataset* ds_2x = volume->zarrDataset(1);
+zarr::Dataset* ds_4x = volume->zarrDataset(2);
 
 // Check available scales
 for (size_t i = 0; i < volume->numScales(); ++i) {

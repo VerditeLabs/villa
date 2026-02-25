@@ -935,35 +935,6 @@ build_json() {
 }
 
 #------------------------------------------------------------------------------
-# z5 (Zarr/N5 chunked array storage - using blosc2 instead of blosc1)
-# Using vendored fork: https://github.com/SuperOptimizer/z5
-#------------------------------------------------------------------------------
-build_z5() {
-    is_done z5 && { log "z5 already built, skipping"; return; }
-    log "Building z5 (with blosc2 support)..."
-
-    local Z5_SRC="$PREFIX/thirdparty/z5"
-
-    clone_repo "https://github.com/SuperOptimizer/z5" "$Z5_SRC" "master"
-
-    mkdir -p "$BUILDDIR/z5"
-    cd "$BUILDDIR/z5"
-    cmake "$Z5_SRC" -G Ninja "${CMAKE_COMMON[@]}" \
-        -DBUILD_TESTS=OFF \
-        -DBUILD_Z5PY=OFF \
-        -DWITH_BLOSC=ON \
-        -DWITH_ZLIB=ON \
-        -DWITH_BZIP2=OFF \
-        -DWITH_XZ=OFF \
-        -DWITH_LZ4=OFF \
-        -DBLOSC2_INCLUDE_DIR="$PREFIX/include" \
-        -DBLOSC2_LIBRARY="$PREFIX/lib/libblosc2.so"
-    ninja install
-
-    mark_done z5
-}
-
-#------------------------------------------------------------------------------
 # Python blosc2 (built from vendored c-blosc2 with openh264 support)
 #------------------------------------------------------------------------------
 build_python_blosc2() {
@@ -1272,9 +1243,6 @@ main() {
     build_xsimd
     build_xtensor
     build_json
-
-    # z5 (depends on xtensor, blosc2 with H264, json)
-    build_z5
 
     # Python blosc2 (with openh264 from vendored c-blosc2)
     build_python_blosc2

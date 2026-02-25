@@ -21,7 +21,7 @@ RUN apt-get update \
     flex bison zlib1g-dev gfortran libopenblas-dev liblapack-dev libscotch-dev libhwloc-dev \
  && rm -rf /var/lib/apt/lists/*
 
-# xtl, xtensor, xsimd, z5 are vendored via CMake FetchContent
+# xtl, xtensor, xsimd are vendored via CMake FetchContent
 
 # ----- Python 3.10 env (micromamba) -----
 RUN ARCH=$(uname -m) && \

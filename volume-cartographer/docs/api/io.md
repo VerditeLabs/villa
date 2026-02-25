@@ -191,13 +191,13 @@ Read values from a zarr volume at arbitrary floating-point coordinates with tril
 
 ```cpp
 void readInterpolated3D(cv::Mat_<uint8_t>& out,
-                        z5::Dataset* ds,
+                        zarr::Dataset* ds,
                         const cv::Mat_<cv::Vec3f>& coords,
                         ChunkCache<uint8_t>* cache,
                         bool nearest_neighbor = false);
 
 void readInterpolated3D(cv::Mat_<uint16_t>& out,
-                        z5::Dataset* ds,
+                        zarr::Dataset* ds,
                         const cv::Mat_<cv::Vec3f>& coords,
                         ChunkCache<uint16_t>* cache,
                         bool nearest_neighbor = false);
@@ -216,7 +216,7 @@ void readInterpolated3D(cv::Mat_<uint16_t>& out,
 #include "vc/core/types/Volume.hpp"
 
 auto vol = Volume::New("/path/to/volume");
-z5::Dataset* ds = vol->zarrDataset(0);
+zarr::Dataset* ds = vol->zarrDataset(0);
 
 ChunkCache<uint8_t> cache(4ULL * 1024 * 1024 * 1024);
 
@@ -245,12 +245,12 @@ Read a contiguous 3D block from a zarr volume.
 ```cpp
 void readArea3D(xt::xtensor<uint8_t, 3, xt::layout_type::column_major>& out,
                 const cv::Vec3i& offset,
-                z5::Dataset* ds,
+                zarr::Dataset* ds,
                 ChunkCache<uint8_t>* cache);
 
 void readArea3D(xt::xtensor<uint16_t, 3, xt::layout_type::column_major>& out,
                 const cv::Vec3i& offset,
-                z5::Dataset* ds,
+                zarr::Dataset* ds,
                 ChunkCache<uint16_t>* cache);
 ```
 
@@ -265,7 +265,7 @@ void readArea3D(xt::xtensor<uint16_t, 3, xt::layout_type::column_major>& out,
 #include "vc/core/util/Slicing.hpp"
 
 auto vol = Volume::New("/path/to/volume");
-z5::Dataset* ds = vol->zarrDataset(0);
+zarr::Dataset* ds = vol->zarrDataset(0);
 
 ChunkCache<uint8_t> cache(4ULL * 1024 * 1024 * 1024);
 

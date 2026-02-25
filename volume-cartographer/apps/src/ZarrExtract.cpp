@@ -4,10 +4,7 @@
 #include <xtensor/io/xio.hpp>
 #include <xtensor/views/xview.hpp>
 
-#include "z5/factory.hxx"
-#include "z5/filesystem/handle.hxx"
-#include "z5/multiarray/xtensor_access.hxx"
-#include "z5/attributes.hxx"
+#include "vc/core/util/zarr.hpp"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/core.hpp>
@@ -18,12 +15,12 @@
 #include "vc/core/util/StreamOperators.hpp"
 
 
-using shape = z5::types::ShapeType;
+using shape = zarr::Shape;
 using namespace xt::placeholders;
 
 
 
-shape chunkId(const std::unique_ptr<z5::Dataset> &ds, shape coord)
+shape chunkId(const std::unique_ptr<zarr::Dataset> &ds, shape coord)
 {
     shape div = ds->chunking().blockShape();
     shape id = coord;
@@ -32,7 +29,7 @@ shape chunkId(const std::unique_ptr<z5::Dataset> &ds, shape coord)
     return id;
 }
 
-shape idCoord(const std::unique_ptr<z5::Dataset> &ds, shape id)
+shape idCoord(const std::unique_ptr<zarr::Dataset> &ds, shape id)
 {
     shape mul = ds->chunking().blockShape();
     shape coord = id;
@@ -41,7 +38,7 @@ shape idCoord(const std::unique_ptr<z5::Dataset> &ds, shape id)
     return coord;
 }
 
-void timed_plane_slice(Surface &plane, z5::Dataset *ds, int size, ChunkCache<uint8_t> *cache, std::string msg, bool nearest_neighbor)
+void timed_plane_slice(Surface &plane, zarr::Dataset *ds, int size, ChunkCache<uint8_t> *cache, std::string msg, bool nearest_neighbor)
 {
     cv::Mat_<cv::Vec3f> coords;
     cv::Mat_<cv::Vec3f> normals;
@@ -61,10 +58,8 @@ void timed_plane_slice(Surface &plane, z5::Dataset *ds, int size, ChunkCache<uin
 int main(int argc, char *argv[])
 {
   assert(argc == 2 || argc == 3);
-  // z5::filesystem::handle::File f(argv[1]);
-  z5::filesystem::handle::Group group(argv[1], z5::FileMode::FileMode::r);
-  z5::filesystem::handle::Dataset ds_handle(group, "1", "/");
-  std::unique_ptr<z5::Dataset> ds = z5::filesystem::openDataset(ds_handle);
+  auto store = zarr::Group::open(argv[1]);
+  std::unique_ptr<zarr::Dataset> ds = store.openDataset("1", "/");
 
    bool nearest_neighbor =  (argc == 3 && strncmp(argv[2],"nearest",7) == 0);
 
